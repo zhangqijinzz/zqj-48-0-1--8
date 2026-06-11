@@ -102,10 +102,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (!element) return;
 
     let newElements = [...state.elements];
+    let removedGroupId: string | null = null;
     if (element.type === 'group' && element.childrenIds) {
       newElements = newElements.filter(
         (el) => el.id !== id && !element.childrenIds!.includes(el.id)
       );
+      if (state.activeGroupId === id) {
+        removedGroupId = id;
+      }
     } else {
       if (element.groupId) {
         const parentGroup = newElements.find((g) => g.id === element.groupId);
@@ -121,6 +125,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           const updatedGroup = newElements.find((g) => g.id === parentGroup.id);
           if (updatedGroup && updatedGroup.childrenIds && updatedGroup.childrenIds.length === 0) {
             newElements = newElements.filter((g) => g.id !== parentGroup.id);
+            if (state.activeGroupId === parentGroup.id) {
+              removedGroupId = parentGroup.id;
+            }
           } else if (updatedGroup && updatedGroup.childrenIds) {
             const remainingChildren = newElements.filter((el) =>
               updatedGroup.childrenIds!.includes(el.id)
@@ -142,6 +149,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       selectedElementId:
         state.selectedElementId === id ? null : state.selectedElementId,
       selectedElementIds: state.selectedElementIds.filter((sid) => sid !== id),
+      activeGroupId: removedGroupId ? null : state.activeGroupId,
     });
   },
 
@@ -352,9 +360,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         nextZIndex: newZIndex,
       });
     } else {
+      const newId = generateId();
       const newElement: CanvasElement = {
         ...element,
-        id: generateId(),
+        id: newId,
         x: element.x + 20,
         y: element.y + 20,
         zIndex: state.nextZIndex,
@@ -362,10 +371,32 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       if (element.groupId) {
         newElement.groupId = element.groupId;
       }
+
+      let newElements = [...state.elements, newElement];
+      if (element.groupId) {
+        const parentGroup = newElements.find((g) => g.id === element.groupId);
+        if (parentGroup && parentGroup.childrenIds) {
+          const allChildren = newElements.filter((el) =>
+            [...parentGroup.childrenIds!, newId].includes(el.id)
+          );
+          const bounds = getGroupBounds(allChildren);
+          newElements = newElements.map((el) => {
+            if (el.id === element.groupId) {
+              return {
+                ...el,
+                childrenIds: [...el.childrenIds!, newId],
+                ...bounds,
+              };
+            }
+            return el;
+          });
+        }
+      }
+
       set({
-        elements: [...state.elements, newElement],
-        selectedElementId: newElement.id,
-        selectedElementIds: [newElement.id],
+        elements: newElements,
+        selectedElementId: newId,
+        selectedElementIds: [newId],
         nextZIndex: state.nextZIndex + 1,
       });
     }
