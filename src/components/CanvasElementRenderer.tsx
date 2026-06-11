@@ -5,19 +5,27 @@ import { hexToRgba } from '@/lib/colorUtils';
 interface CanvasElementRendererProps {
   element: CanvasElement;
   isSelected: boolean;
-  onSelect: () => void;
+  isMultiSelected: boolean;
+  isChildOfActiveGroup: boolean;
+  activeGroupId: string | null;
+  onSelect: (additive?: boolean) => void;
   onMove: (x: number, y: number) => void;
   onResize: (width: number, height: number) => void;
   onUpdate: (updates: Partial<CanvasElement>) => void;
+  onDoubleClickGroup: () => void;
 }
 
 export default function CanvasElementRenderer({
   element,
   isSelected,
+  isMultiSelected,
+  isChildOfActiveGroup,
+  activeGroupId,
   onSelect,
   onMove,
   onResize,
   onUpdate,
+  onDoubleClickGroup,
 }: CanvasElementRendererProps) {
   const elementRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -69,8 +77,8 @@ export default function CanvasElementRenderer({
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    onSelect();
-    if (!isEditing) {
+    onSelect(e.shiftKey);
+    if (!isEditing && !isMultiSelected) {
       setIsDragging(true);
       setDragStart({
         x: e.clientX,
@@ -94,6 +102,10 @@ export default function CanvasElementRenderer({
   };
 
   const handleDoubleClick = () => {
+    if (element.type === 'group') {
+      onDoubleClickGroup();
+      return;
+    }
     if (element.type === 'date' || element.type === 'sticky') {
       setIsEditing(true);
     }
@@ -140,10 +152,84 @@ export default function CanvasElementRenderer({
       }
     : {};
 
+  const showHandles = isSelected && !isEditing && !isMultiSelected;
+
+  const getSelectionRingStyle = () => {
+    if (element.type === 'group' && isSelected) {
+      return 'ring-2 ring-purple-500 ring-offset-1 ring-offset-transparent';
+    }
+    if (isChildOfActiveGroup && isSelected) {
+      return 'ring-2 ring-blue-500 ring-offset-1';
+    }
+    if (isSelected) {
+      return 'ring-2 ring-blue-500 ring-offset-1';
+    }
+    return '';
+  };
+
+  if (element.type === 'group') {
+    return (
+      <div
+        ref={elementRef}
+        className={`absolute select-none ${getSelectionRingStyle()} ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        style={{
+          left: element.x,
+          top: element.y,
+          width: element.width,
+          height: element.height,
+          transform: `rotate(${element.rotation}deg)`,
+          zIndex: element.zIndex,
+          opacity: element.opacity ?? 1,
+        }}
+        onMouseDown={handleMouseDown}
+        onDoubleClick={handleDoubleClick}
+      >
+        <div
+          className="h-full w-full rounded-sm border border-dashed border-purple-400/40"
+          style={{
+            background:
+              isSelected
+                ? 'linear-gradient(135deg, rgba(168, 85, 247, 0.08) 0%, rgba(168, 85, 247, 0.02) 100%)'
+                : 'transparent',
+          }}
+        >
+          {isSelected && (
+            <div className="pointer-events-none absolute top-1 left-1 flex items-center gap-1 rounded bg-purple-500 px-1.5 py-0.5 text-[10px] font-medium text-white shadow-sm">
+              <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+              组合 · 双击进入
+            </div>
+          )}
+          {!isSelected && (
+            <div className="pointer-events-none absolute top-1 left-1 flex items-center gap-1 rounded bg-gray-500/50 px-1.5 py-0.5 text-[10px] font-medium text-white">
+              <svg className="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+              组合
+            </div>
+          )}
+        </div>
+
+        {showHandles && (
+          <>
+            <div
+              className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize rounded-sm bg-purple-500 shadow-md"
+              onMouseDown={handleResizeStart}
+            />
+            <div className="absolute -top-2 -left-2 flex h-4 w-4 items-center justify-center rounded-full bg-white shadow">
+              <div className="h-2 w-2 rounded-full bg-purple-500" />
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={elementRef}
-      className={`absolute select-none ${isSelected ? 'ring-2 ring-blue-500 ring-offset-1' : ''} ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+      className={`absolute select-none ${getSelectionRingStyle()} ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
       style={{
         left: element.x,
         top: element.y,
@@ -242,7 +328,7 @@ export default function CanvasElementRenderer({
         )}
       </div>
 
-      {isSelected && !isEditing && (
+      {showHandles && (
         <>
           <div
             className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize rounded-sm bg-blue-500 shadow-md"

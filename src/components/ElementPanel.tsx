@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calendar, StickyNote, Image, Ruler, Smile, ChevronDown, ChevronRight } from 'lucide-react';
+import { Calendar, StickyNote, Image, Ruler, Smile, ChevronDown, ChevronRight, Combine } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
 import { elementTemplates } from '@/data/elementTemplates';
 import type { ElementTemplate, ElementType } from '@/types';
@@ -10,6 +10,7 @@ const iconMap: Record<ElementType, React.ComponentType<{ className?: string }>> 
   photo: Image,
   tape: Ruler,
   sticker: Smile,
+  group: Combine,
 };
 
 function VariantPreview({ template, variantIndex }: { template: ElementTemplate; variantIndex: number }) {
@@ -91,6 +92,7 @@ export default function ElementPanel() {
     photo: true,
     tape: true,
     sticker: true,
+    group: false,
   });
 
   const toggleSection = (type: ElementType) => {

@@ -1,4 +1,4 @@
-export type ElementType = 'date' | 'sticky' | 'photo' | 'tape' | 'sticker';
+export type ElementType = 'date' | 'sticky' | 'photo' | 'tape' | 'sticker' | 'group';
 
 export interface CanvasElement {
   id: string;
@@ -21,6 +21,8 @@ export interface CanvasElement {
   imageUrl?: string;
   pattern?: string;
   emoji?: string;
+  groupId?: string;
+  childrenIds?: string[];
 }
 
 export interface Theme {

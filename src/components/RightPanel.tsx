@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Palette, Layers, Settings2, Download, Trash2, Copy, ArrowUpToLine, ArrowDownToLine, RotateCw } from 'lucide-react';
+import { Palette, Layers, Settings2, Download, Trash2, Copy, ArrowUpToLine, ArrowDownToLine, RotateCw, Combine, Split } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
 import { themeList } from '@/data/themes';
 import type { ThemeId } from '@/types';
@@ -11,6 +11,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
   const [activeTab, setActiveTab] = useState<Tab>('properties');
   const {
     selectedElementId,
+    selectedElementIds,
     elements,
     currentThemeId,
     colorPalette,
@@ -23,9 +24,13 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
     bringToFront,
     sendToBack,
     clearCanvas,
+    groupSelected,
+    ungroupSelected,
   } = useCanvasStore();
 
   const selectedElement = elements.find((e) => e.id === selectedElementId);
+  const isMultiSelection = selectedElementIds.length > 1;
+  const isGroupSelected = selectedElement?.type === 'group';
 
   const tabs = [
     { id: 'properties' as Tab, name: '属性', icon: Settings2 },
@@ -33,7 +38,106 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
     { id: 'palette' as Tab, name: '色板', icon: Palette },
   ];
 
+  const renderMultiSelectionActions = () => (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500">
+            <Settings2 className="h-4 w-4 text-white" />
+          </div>
+          <div>
+            <h4 className="text-sm font-semibold text-gray-800">已选中 {selectedElementIds.length} 个元素</h4>
+            <p className="text-xs text-gray-500">可执行批量操作</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <button
+          onClick={groupSelected}
+          disabled={selectedElementIds.length < 2}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-purple-500/25 transition-all hover:shadow-xl hover:shadow-purple-500/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+        >
+          <Combine className="h-4 w-4" />
+          组合选中元素 (Ctrl+G)
+        </button>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            onClick={() => {
+              selectedElementIds.forEach((id) => duplicateElement(id));
+            }}
+            className="flex flex-col items-center justify-center gap-1 rounded-lg bg-gray-100 px-2 py-2.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-200"
+          >
+            <Copy className="h-4 w-4" />
+            批量复制
+          </button>
+          <button
+            onClick={() => {
+              selectedElementIds.forEach((id) => bringToFront(id));
+            }}
+            className="flex flex-col items-center justify-center gap-1 rounded-lg bg-gray-100 px-2 py-2.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-200"
+          >
+            <ArrowUpToLine className="h-4 w-4" />
+            批量置顶
+          </button>
+          <button
+            onClick={() => {
+              if (confirm(`确定要删除选中的 ${selectedElementIds.length} 个元素吗？`)) {
+                selectedElementIds.forEach((id) => deleteElement(id));
+              }
+            }}
+            className="flex flex-col items-center justify-center gap-1 rounded-lg bg-red-50 px-2 py-2.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
+          >
+            <Trash2 className="h-4 w-4" />
+            批量删除
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-3">
+        <h4 className="mb-2 text-xs font-semibold text-gray-600">💡 多选提示</h4>
+        <ul className="space-y-1 text-[11px] leading-relaxed text-gray-500">
+          <li>• 按住 Shift 点击可添加/取消单个选择</li>
+          <li>• 在画布空白处拖拽可框选多个元素</li>
+          <li>• 组合后元素将作为整体移动和缩放</li>
+          <li>• 双击组可进入内部编辑单个元素</li>
+        </ul>
+      </div>
+    </div>
+  );
+
+  const renderGroupActions = () => (
+    <div className="mb-5 space-y-2">
+      <div className="flex items-center justify-between rounded-xl border border-purple-200 bg-purple-50/50 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-500">
+            <Combine className="h-3.5 w-3.5 text-white" />
+          </div>
+          <div>
+            <h4 className="text-xs font-semibold text-purple-800">组合元素</h4>
+            <p className="text-[10px] text-purple-600">
+              包含 {selectedElement?.childrenIds?.length || 0} 个子元素
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <button
+        onClick={ungroupSelected}
+        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-purple-200 bg-white px-3 py-2 text-xs font-medium text-purple-700 transition-colors hover:bg-purple-50"
+      >
+        <Split className="h-3.5 w-3.5" />
+        取消组合 (Ctrl+Shift+G)
+      </button>
+    </div>
+  );
+
   const renderProperties = () => {
+    if (isMultiSelection) {
+      return renderMultiSelectionActions();
+    }
+
     if (!selectedElement) {
       return (
         <div className="flex flex-col items-center justify-center py-12 text-center">
@@ -42,6 +146,17 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           </div>
           <p className="mt-4 text-sm font-medium text-gray-600">选中元素后编辑属性</p>
           <p className="mt-1 text-xs text-gray-400">点击画布中的任意元素</p>
+
+          <div className="mt-6 w-full rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-left">
+            <h4 className="mb-2 text-xs font-semibold text-blue-700">✨ 组合功能使用</h4>
+            <ul className="space-y-1.5 text-[11px] leading-relaxed text-blue-600/80">
+              <li>1. 按住 <kbd className="rounded bg-white px-1 py-0.5 shadow-sm">Shift</kbd> 点选或拖拽框选多个元素</li>
+              <li>2. 点击「组合」按钮或按 <kbd className="rounded bg-white px-1 py-0.5 shadow-sm">Ctrl+G</kbd></li>
+              <li>3. 组合后可整体拖拽和缩放</li>
+              <li>4. 双击组可进入内部单独编辑</li>
+              <li>5. 按 <kbd className="rounded bg-white px-1 py-0.5 shadow-sm">Esc</kbd> 退出组内编辑</li>
+            </ul>
+          </div>
 
           <div className="mt-8 w-full border-t border-gray-100 pt-6">
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500">画布操作</h3>
@@ -61,6 +176,8 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
 
     return (
       <div className="space-y-5">
+        {isGroupSelected && renderGroupActions()}
+
         <div className="flex gap-2">
           <button
             onClick={() => duplicateElement(selectedElement.id)}
@@ -95,41 +212,45 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           </button>
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-gray-600">位置 X / Y</label>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              value={Math.round(selectedElement.x)}
-              onChange={(e) => updateElement(selectedElement.id, { x: Number(e.target.value) })}
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-            <input
-              type="number"
-              value={Math.round(selectedElement.y)}
-              onChange={(e) => updateElement(selectedElement.id, { y: Number(e.target.value) })}
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-        </div>
+        {!isGroupSelected && (
+          <>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-gray-600">位置 X / Y</label>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  value={Math.round(selectedElement.x)}
+                  onChange={(e) => updateElement(selectedElement.id, { x: Number(e.target.value) })}
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                />
+                <input
+                  type="number"
+                  value={Math.round(selectedElement.y)}
+                  onChange={(e) => updateElement(selectedElement.id, { y: Number(e.target.value) })}
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+            </div>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-gray-600">尺寸 宽 / 高</label>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              value={Math.round(selectedElement.width)}
-              onChange={(e) => updateElement(selectedElement.id, { width: Math.max(30, Number(e.target.value)) })}
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-            <input
-              type="number"
-              value={Math.round(selectedElement.height)}
-              onChange={(e) => updateElement(selectedElement.id, { height: Math.max(30, Number(e.target.value)) })}
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-        </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-gray-600">尺寸 宽 / 高</label>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  value={Math.round(selectedElement.width)}
+                  onChange={(e) => updateElement(selectedElement.id, { width: Math.max(30, Number(e.target.value)) })}
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                />
+                <input
+                  type="number"
+                  value={Math.round(selectedElement.height)}
+                  onChange={(e) => updateElement(selectedElement.id, { height: Math.max(30, Number(e.target.value)) })}
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+            </div>
+          </>
+        )}
 
         <div>
           <label className="mb-1.5 flex items-center justify-between text-xs font-medium text-gray-600">
@@ -169,7 +290,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           />
         </div>
 
-        {(selectedElement.type === 'date' || selectedElement.type === 'sticky' || selectedElement.type === 'photo') && (
+        {!isGroupSelected && (selectedElement.type === 'date' || selectedElement.type === 'sticky' || selectedElement.type === 'photo') && (
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-600">圆角</label>
             <div className="flex items-center gap-3">
@@ -186,7 +307,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           </div>
         )}
 
-        {(selectedElement.type === 'date' || selectedElement.type === 'sticky' || selectedElement.type === 'photo') && (
+        {!isGroupSelected && (selectedElement.type === 'date' || selectedElement.type === 'sticky' || selectedElement.type === 'photo') && (
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-600">背景颜色</label>
             <div className="flex gap-2">
@@ -210,7 +331,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           </div>
         )}
 
-        {(selectedElement.type === 'date' || selectedElement.type === 'sticky') && (
+        {!isGroupSelected && (selectedElement.type === 'date' || selectedElement.type === 'sticky') && (
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-600">文字颜色</label>
             <div className="flex gap-2">
@@ -234,7 +355,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           </div>
         )}
 
-        {(selectedElement.type === 'date' || selectedElement.type === 'sticky') && (
+        {!isGroupSelected && (selectedElement.type === 'date' || selectedElement.type === 'sticky') && (
           <div>
             <label className="mb-1.5 flex items-center justify-between text-xs font-medium text-gray-600">
               <span>文字大小</span>
@@ -251,7 +372,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           </div>
         )}
 
-        {selectedElement.type === 'photo' && (
+        {!isGroupSelected && selectedElement.type === 'photo' && (
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-600">边框</label>
             <div className="space-y-2">
@@ -279,7 +400,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           </div>
         )}
 
-        {selectedElement.type === 'tape' && (
+        {!isGroupSelected && selectedElement.type === 'tape' && (
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-600">胶带颜色</label>
             <div className="flex gap-2">
@@ -303,7 +424,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           </div>
         )}
 
-        {selectedElement.type === 'sticker' && (
+        {!isGroupSelected && selectedElement.type === 'sticker' && (
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-600">贴纸表情</label>
             <div className="grid grid-cols-8 gap-1 rounded-lg border border-gray-200 bg-white p-2">
@@ -522,7 +643,7 @@ export default function RightPanel({ onExport }: { onExport: () => void }) {
           导出海报图片
         </button>
         <p className="mt-2 text-center text-[10px] text-gray-400">
-          快捷键: Del 删除 · Ctrl+D 复制 · Esc 取消选中
+          快捷键: Del 删除 · Ctrl+D 复制 · Ctrl+G 组合 · Esc 取消/退出组
         </p>
       </div>
     </div>
